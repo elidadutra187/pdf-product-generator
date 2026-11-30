@@ -8,3 +8,11 @@ venv/
 output/
 tmp/
 *.log
+
+# Local credentials and generated developer files
+!.env.*.example
+secrets/
+credentials/
+*.pem
+*.key
+.pytest_cache/
