@@ -58,8 +58,41 @@ class CoverGenerator:
             font_name = "arial.ttf" if not bold else "arialbd.ttf"
             return ImageFont.truetype(font_name, size)
         except OSError:
-            # Fall back to default
-            return ImageFont.load_default()
+            try:
+                return ImageFont.load_default(size=size)
+            except TypeError:  # Compatibility with Pillow 10.0.
+                return ImageFont.load_default()
+
+    def _draw_wrapped(self, text, font_size, color, bold=False):
+        """Fit readable, centered lines inside the title region."""
+        if not isinstance(text, str) or not text.strip() or len(text) > 2000:
+            raise ValueError('Cover text must contain 1-2000 characters.')
+        if not isinstance(font_size, int) or isinstance(font_size, bool) or font_size <= 0:
+            raise ValueError('Font size must be a positive integer.')
+        max_width = self.width * .84
+        available_height = self.height - max(40, self.height * .18) - self.current_y
+        for size in range(font_size, 7, -1):
+            font = self._get_font(size, bold=bold)
+            lines = []; current = ''
+            for word in text.split():
+                candidate = (current + ' ' + word).strip()
+                if current and self.draw.textlength(candidate, font=font) > max_width:
+                    lines.append(current); current = word
+                else:
+                    current = candidate
+            if current: lines.append(current)
+            line_height = int(size * 1.35)
+            if (max(self.draw.textlength(line, font=font) for line in lines) <= max_width
+                    and len(lines) * line_height <= available_height):
+                break
+        else:
+            raise ValueError('Text does not fit the cover; shorten it or enlarge the canvas.')
+        for line in lines:
+            bounds = self.draw.textbbox((0, 0), line, font=font)
+            x = (self.width - (bounds[2] - bounds[0])) / 2 - bounds[0]
+            self.draw.text((x, self.current_y - bounds[1]), line, font=font, fill=self._hex_to_rgb(color or self.text_color))
+            self.current_y += line_height
+        self.current_y += int(size * .4)
 
     def add_title(
         self,
@@ -75,16 +108,7 @@ class CoverGenerator:
             font_size: Font size in pixels
             color: Text color (hex, optional)
         """
-        font = self._get_font(font_size, bold=True)
-        text_color = self._hex_to_rgb(color or self.text_color)
-
-        # Calculate text position (centered)
-        bbox = self.draw.textbbox((0, 0), text, font=font)
-        text_width = bbox[2] - bbox[0]
-        x = (self.width - text_width) // 2
-
-        self.draw.text((x, self.current_y), text, font=font, fill=text_color)
-        self.current_y += font_size + 30
+        self._draw_wrapped(text, font_size, color, bold=True)
 
     def add_subtitle(
         self,
@@ -100,15 +124,7 @@ class CoverGenerator:
             font_size: Font size in pixels
             color: Text color (hex, optional)
         """
-        font = self._get_font(font_size)
-        text_color = self._hex_to_rgb(color or self.text_color)
-
-        bbox = self.draw.textbbox((0, 0), text, font=font)
-        text_width = bbox[2] - bbox[0]
-        x = (self.width - text_width) // 2
-
-        self.draw.text((x, self.current_y), text, font=font, fill=text_color)
-        self.current_y += font_size + 20
+        self._draw_wrapped(text, font_size, color)
 
     def add_author(
         self,

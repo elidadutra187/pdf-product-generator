@@ -7,8 +7,21 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch, cm
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Image, PageBreak
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
+from reportlab.lib.colors import HexColor
+from dataclasses import dataclass
+from xml.sax.saxutils import escape
+import math
 from typing import Optional, Tuple, List
 import os
+
+
+@dataclass(frozen=True)
+class PDFTheme:
+    """Portable built-in fonts and reusable document styling."""
+    accent: str = '#2458a6'
+    text: str = '#243142'
+    title_size: int = 28
+    body_size: int = 11
 
 
 class PDFGenerator:
@@ -26,7 +39,10 @@ class PDFGenerator:
         self,
         output_path: str = "output.pdf",
         page_size: Tuple = A4,
-        margins: Tuple = (72, 72, 72, 72)  # top, right, bottom, left
+        margins: Tuple = (54, 54, 54, 54),  # top, right, bottom, left
+        theme: Optional[PDFTheme] = None,
+        title: str = '',
+        author: str = ''
     ):
         """
         Initialize PDF generator.
@@ -36,10 +52,19 @@ class PDFGenerator:
             page_size: Page size tuple (width, height) or preset
             margins: Page margins (top, right, bottom, left) in points
         """
+        dimensions = tuple(page_size) + tuple(margins)
+        if (len(page_size) != 2 or len(margins) != 4 or
+                any(isinstance(value, bool) or not isinstance(value, (int, float)) or
+                    not math.isfinite(value) or value < 0 for value in dimensions) or
+                page_size[0] <= margins[1] + margins[3] + 12 or
+                page_size[1] <= margins[0] + margins[2] + 30):
+            raise ValueError('Page dimensions and margins must leave a positive content area.')
         self.output_path = output_path
         self.page_size = page_size
         self.margins = margins
         self.elements: List = []
+        self.theme = theme or PDFTheme()
+        self.title, self.author = title, author
         self.styles = getSampleStyleSheet()
         self._setup_custom_styles()
 
@@ -49,9 +74,12 @@ class PDFGenerator:
         self.styles.add(ParagraphStyle(
             'CustomTitle',
             parent=self.styles['Heading1'],
-            fontSize=28,
-            spaceAfter=30,
-            alignment=TA_CENTER
+            fontName='Helvetica-Bold',
+            fontSize=self.theme.title_size,
+            leading=self.theme.title_size * 1.2,
+            textColor=HexColor(self.theme.accent),
+            spaceAfter=20,
+            alignment=0
         ))
 
         # Chapter style
@@ -59,6 +87,9 @@ class PDFGenerator:
             'Chapter',
             parent=self.styles['Heading2'],
             fontSize=20,
+            leading=25,
+            textColor=HexColor(self.theme.accent),
+            keepWithNext=True,
             spaceBefore=20,
             spaceAfter=15
         ))
@@ -67,24 +98,25 @@ class PDFGenerator:
         self.styles.add(ParagraphStyle(
             'CustomBody',
             parent=self.styles['Normal'],
-            fontSize=12,
-            leading=18,
-            alignment=TA_JUSTIFY,
+            fontName='Helvetica',
+            fontSize=self.theme.body_size,
+            leading=self.theme.body_size * 1.5,
+            textColor=HexColor(self.theme.text),
+            alignment=0,
             spaceAfter=12
         ))
 
     def add_title(self, text: str):
         """Add a centered title."""
-        self.elements.append(Paragraph(text, self.styles['CustomTitle']))
-        self.elements.append(Spacer(1, 0.5 * inch))
+        self.elements.append(Paragraph(escape(text), self.styles['CustomTitle']))
 
     def add_chapter(self, text: str):
         """Add a chapter heading."""
-        self.elements.append(Paragraph(text, self.styles['Chapter']))
+        self.elements.append(Paragraph(escape(text), self.styles['Chapter']))
 
-    def add_paragraph(self, text: str):
+    def add_paragraph(self, text: str, *, trusted_markup: bool = False):
         """Add a body paragraph."""
-        self.elements.append(Paragraph(text, self.styles['CustomBody']))
+        self.elements.append(Paragraph(text if trusted_markup else escape(text), self.styles['CustomBody']))
 
     def add_spacer(self, height: float = 0.25):
         """Add vertical space (in inches)."""
@@ -107,11 +139,19 @@ class PDFGenerator:
         if not os.path.exists(image_path):
             raise FileNotFoundError(f"Image not found: {image_path}")
 
+        for value in (width, height):
+            if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or
+                    not math.isfinite(value) or value <= 0):
+                raise ValueError('Image bounds must be finite positive dimensions.')
         img = Image(image_path)
-        if width:
-            img.drawWidth = width
-        if height:
-            img.drawHeight = height
+        available_width = self.page_size[0] - self.margins[1] - self.margins[3] - 12
+        available_height = self.page_size[1] - self.margins[0] - self.margins[2] - 30
+        factors = [available_width / img.imageWidth, available_height / img.imageHeight]
+        if width is not None: factors.append(width / img.imageWidth)
+        if height is not None: factors.append(height / img.imageHeight)
+        if width is None and height is None: factors.append(1)
+        scale = min(factors)
+        img.drawWidth, img.drawHeight = img.imageWidth * scale, img.imageHeight * scale
 
         self.elements.append(img)
         self.elements.append(Spacer(1, 0.25 * inch))
@@ -138,10 +178,21 @@ class PDFGenerator:
             topMargin=self.margins[0],
             rightMargin=self.margins[1],
             bottomMargin=self.margins[2],
-            leftMargin=self.margins[3]
+            leftMargin=self.margins[3],
+            title=self.title,
+            author=self.author
         )
 
-        doc.build(self.elements)
+        def footer(canvas, document):
+            if self.margins[2] < 24:
+                return
+            canvas.saveState()
+            canvas.setFont('Helvetica', 8)
+            canvas.setFillColor(HexColor('#617084'))
+            canvas.drawString(self.margins[3], self.margins[2] / 2, self.title[:80])
+            canvas.drawRightString(self.page_size[0] - self.margins[1], self.margins[2] / 2, str(document.page))
+            canvas.restoreState()
+        doc.build(list(self.elements), onFirstPage=footer, onLaterPages=footer)
         print(f"PDF saved: {path}")
         return path
 
