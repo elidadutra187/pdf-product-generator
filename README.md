@@ -48,4 +48,34 @@ merger.save("output/complete.pdf")
 python -m unittest discover -s tests -v
 ```
 
-The current version is a library and sample generator; batch orchestration and a reusable template catalog are not yet implemented. See [LICENSE](LICENSE).
+## Reusable theme and a complete example
+
+```python
+from generator import PDFGenerator, PDFTheme
+
+theme = PDFTheme(accent="#2458a6", text="#243142", title_size=28, body_size=11)
+pdf = PDFGenerator("output/catalog.pdf", theme=theme,
+                   title="Product guide", author="Your organization")
+pdf.add_title("Your collection")
+pdf.add_paragraph("Product text is literal by default, including < and >.")
+pdf.add_image("authorized-local-image.png", width=400, height=240)
+pdf.save()
+```
+
+Image dimensions are bounding limits: the original aspect ratio is preserved even when both are supplied. Images also fit the available page frame. Explicit dimensions must be positive and finite. Page size and margins must leave space for content. Titles, body typography, accent colors and page footers share the theme. Saving the same document twice preserves its content.
+
+Paragraphs, titles and chapters escape markup by default. `add_paragraph(text, trusted_markup=True)` enables ReportLab's paragraph markup only for trusted author-controlled content. Never use that flag for customer input: markup can include external image/file references. `add_image` accepts existing local files; no remote image retrieval is implemented.
+
+Generate the complete fictional example:
+
+```bash
+python examples/generate_catalog.py
+```
+
+- [Generated PDF](examples/fictional-product-guide.pdf) - two pages, fictional products and explicit demonstration metadata.
+- [Page one preview](examples/preview-1.png) and [page two preview](examples/preview-2.png).
+- [Generated cover](examples/fictional-cover.png), with wrapped, fitted text.
+
+The illustration and text are original synthetic fixtures. The script reproduces the PDF, cover and illustration without an API or store connection. Preview PNGs were rendered separately from the saved PDF for visual verification; rendering is not a runtime dependency of the generator. ReportLab's built-in Helvetica fonts avoid redistributing font files. The cover uses system Arial where available and Pillow's sized default fallback elsewhere.
+
+Six tests cover PDF/cover/merge output, image ratios, layout validation, literal paragraph handling, repeated save and long cover-title fitting. Validation used Pillow 13.0.0, ReportLab 5.1.2 and pypdf 7.2.0. The library does not orchestrate paid APIs or publish catalogs to a commerce platform. Input files still require appropriate rights and privacy review; the PDF parser/merger is not an untrusted-file sandbox. See [LICENSE](LICENSE).
