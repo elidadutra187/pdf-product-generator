@@ -1,5 +1,8 @@
 # PDF Product Generator
 
+[![Python tests](https://github.com/elidadutra187/pdf-product-generator/actions/workflows/python-tests.yml/badge.svg?branch=main)](https://github.com/elidadutra187/pdf-product-generator/actions/workflows/python-tests.yml)
+
+
 A Python library for programmatic document creation, cover graphics and PDF merging. Designed for reusable content and product workflows.
 
 ## Preview a generated document
