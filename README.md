@@ -2,6 +2,16 @@
 
 A Python library for programmatic document creation, cover graphics and PDF merging. Designed for reusable content and product workflows.
 
+## Preview a generated document
+
+| Product guide · page one | Product guide · page two |
+| --- | --- |
+| ![Fictional generated product guide page one](examples/preview-1.png) | ![Fictional generated product guide page two](examples/preview-2.png) |
+
+[View the generated PDF](examples/fictional-product-guide.pdf) · [Reproduce the example](examples/generate_catalog.py). These are synthetic fixtures, not screenshots from the commercial ELUNA Lab app.
+
+**Verification evidence** (18 December 2026): [Python tests — passed in verified run](https://github.com/elidadutra187/pdf-product-generator/actions/runs/46422838040). This links a completed historical check, not a promise of current or production test coverage. [Current workflow runs](https://github.com/elidadutra187/pdf-product-generator/actions).
+
 ## Quick start
 
 ```bash
