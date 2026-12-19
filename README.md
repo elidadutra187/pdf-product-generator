@@ -1,3 +1,5 @@
+![PDF Product Generator](profile-cover.svg)
+
 # PDF Product Generator
 
 [![Python tests](https://github.com/elidadutra187/pdf-product-generator/actions/workflows/python-tests.yml/badge.svg?branch=main)](https://github.com/elidadutra187/pdf-product-generator/actions/workflows/python-tests.yml)
